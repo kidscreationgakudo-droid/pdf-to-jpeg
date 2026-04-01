@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF → JPEG 変換ツール | Kids Creation</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', 'Hiragino Sans', 'Meiryo', sans-serif;
+            background: #f0f4f8;
+            color: #333;
+            min-height: 100vh;
+        }
+        .header {
+            background: linear-gradient(135deg, #4a90d9, #67b8f0);
+            color: white;
+            padding: 20px 30px;
+            text-align: center;
+        }
+        .header h1 {
+            font-size: 24px;
+            font-weight: 700;
+        }
+        .header p {
+            font-size: 14px;
+            opacity: 0.9;
+            margin-top: 4px;
+        }
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 24px 20px;
+        }
+        .info-box {
+            background: #fff3cd;
+            border: 1px solid #ffc107;
+            border-radius: 8px;
+            padding: 12px 16px;
+            margin-bottom: 20px;
+            font-size: 13px;
+            line-height: 1.6;
+        }
+        .info-box strong { color: #856404; }
+        .privacy-box {
+            background: #d4edda;
+            border: 1px solid #28a745;
+            border-radius: 8px;
+            padding: 12px 16px;
+            margin-bottom: 20px;
+            font-size: 13px;
+            line-height: 1.6;
+        }
+        .privacy-box strong { color: #155724; }
+
+        /* Drop Zone */
+        .drop-zone {
+            border: 3px dashed #4a90d9;
+            border-radius: 16px;
+            padding: 50px 20px;
+            text-align: center;
+            background: white;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin-bottom: 20px;
+        }
+        .drop-zone:hover, .drop-zone.dragover {
+            background: #e8f4fd;
+            border-color: #2171c1;
+        }
+        .drop-zone-icon {
+            font-size: 56px;
+            margin-bottom: 12px;
+        }
+        .drop-zone-text {
+            font-size: 20px;
+            font-weight: 600;
+            color: #4a90d9;
+            margin-bottom: 8px;
+        }
+        .drop-zone-sub {
+            font-size: 14px;
+            color: #888;
+        }
+        .file-input { display: none; }
+        .select-btn {
+            display: inline-block;
+            margin-top: 16px;
+            padding: 12px 32px;
+            background: #4a90d9;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .select-btn:hover { background: #3578c0; }
+
+        /* Progress */
+        .progress-section {
+            display: none;
+            margin-bottom: 20px;
+        }
+        .progress-bar-container {
+            background: #e0e0e0;
+            border-radius: 10px;
+            overflow: hidden;
+            height: 24px;
+            margin-bottom: 8px;
+        }
+        .progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #4a90d9, #67b8f0);
+            border-radius: 10px;
+            transition: width 0.3s;
+            width: 0%;
+        }
+        .progress-text {
+            font-size: 14px;
+            color: #666;
+            text-align: center;
+        }
+
+        /* Results */
+        .results-section {
+            display: none;
+        }
+        .download-all-btn {
+            display: block;
+            width: 100%;
+            padding: 18px;
+            background: #28a745;
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 20px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 0.2s;
+            margin-bottom: 12px;
+        }
+        .download-all-btn:hover { background: #218838; }
+        .download-all-btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .result-count {
+            text-align: center;
+            font-size: 15px;
+            color: #666;
+            margin-bottom: 20px;
+        }
+        .reset-btn {
+            display: block;
+            width: 100%;
+            padding: 14px;
+            background: #6c757d;
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+            margin-bottom: 24px;
+        }
+        .reset-btn:hover { background: #5a6268; }
+
+        /* Preview Grid */
+        .preview-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 16px;
+            margin-top: 16px;
+        }
+        .preview-card {
+            background: white;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        .preview-card img {
+            width: 100%;
+            height: 180px;
+            object-fit: contain;
+            background: #f8f8f8;
+            padding: 4px;
+        }
+        .preview-card-info {
+            padding: 10px 12px;
+        }
+        .preview-card-name {
+            font-size: 12px;
+            font-weight: 600;
+            color: #333;
+            word-break: break-all;
+            margin-bottom: 4px;
+        }
+        .preview-card-size {
+            font-size: 11px;
+            color: #888;
+            margin-bottom: 8px;
+        }
+        .preview-card-size.warning {
+            color: #dc3545;
+            font-weight: 600;
+        }
+        .preview-card-dl {
+            display: block;
+            width: 100%;
+            padding: 8px;
+            background: #4a90d9;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            text-align: center;
+            transition: background 0.2s;
+        }
+        .preview-card-dl:hover { background: #3578c0; }
+
+        .footer {
+            text-align: center;
+            padding: 20px;
+            font-size: 12px;
+            color: #aaa;
+        }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h1>PDF → JPEG 変換ツール</h1>
+    <p>Kids Creation 学童</p>
+</div>
+
+<div class="container">
+    <div class="privacy-box">
+        <strong>&#x1f512; データは安全です：</strong>
+        変換はすべてこのブラウザ内で行われます。PDFファイルが外部サーバーに送信されることはありません。
+    </div>
+
+    <div class="info-box">
+        <strong>&#x2139;&#xfe0f; ルクミー連絡帳の制約：</strong>
+        写真（PNG・JPG・JPEG）1枚あたり5MBまで、最大3枚まで添付可能。このツールは自動的に5MB以下で変換します。
+    </div>
+
+    <!-- Drop Zone -->
+    <div class="drop-zone" id="dropZone">
+        <div class="drop-zone-icon">&#x1f4c4;</div>
+        <div class="drop-zone-text">ここにPDFファイルをドラッグ&ドロップ</div>
+        <div class="drop-zone-sub">または下のボタンからファイルを選択</div>
+        <button class="select-btn" id="selectBtn">ファイルを選択</button>
+        <input type="file" class="file-input" id="fileInput" accept=".pdf" multiple>
+    </div>
+
+    <!-- Progress -->
+    <div class="progress-section" id="progressSection">
+        <div class="progress-bar-container">
+            <div class="progress-bar" id="progressBar"></div>
+        </div>
+        <div class="progress-text" id="progressText">変換中...</div>
+    </div>
+
+    <!-- Results -->
+    <div class="results-section" id="resultsSection">
+        <button class="download-all-btn" id="downloadAllBtn">
+            &#x1f4e5; ZIPで一括ダウンロード
+        </button>
+        <div class="result-count" id="resultCount"></div>
+        <button class="reset-btn" id="resetBtn">&#x1f504; 新しいPDFを変換する</button>
+        <div class="preview-grid" id="previewGrid"></div>
+    </div>
+</div>
+
+<div class="footer">
+    Kids Creation 学童 | PDF→JPEG変換ツール | データは外部送信されません
+</div>
+
+<script>
+    // PDF.js worker設定
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const selectBtn = document.getElementById('selectBtn');
+    const progressSection = document.getElementById('progressSection');
+    const progressBar = document.getElementById('progressBar');
+    const progressText = document.getElementById('progressText');
+    const resultsSection = document.getElementById('resultsSection');
+    const downloadAllBtn = document.getElementById('downloadAllBtn');
+    const resultCount = document.getElementById('resultCount');
+    const resetBtn = document.getElementById('resetBtn');
+    const previewGrid = document.getElementById('previewGrid');
+
+    let convertedFiles = [];
+
+    // ドラッグ&ドロップ
+    dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.classList.add('dragover');
+    });
+    dropZone.addEventListener('dragleave', () => {
+        dropZone.classList.remove('dragover');
+    });
+    dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('dragover');
+        const files = Array.from(e.dataTransfer.files).filter(f => f.type === 'application/pdf');
+        if (files.length > 0) {
+            processFiles(files);
+        } else {
+            alert('PDFファイルを選択してください。');
+        }
+    });
+
+    // ファイル選択ボタン
+    selectBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        fileInput.click();
+    });
+    dropZone.addEventListener('click', (e) => {
+        if (e.target !== selectBtn) {
+            fileInput.click();
+        }
+    });
+    fileInput.addEventListener('change', () => {
+        const files = Array.from(fileInput.files);
+        if (files.length > 0) processFiles(files);
+    });
+
+    // リセット
+    resetBtn.addEventListener('click', () => {
+        convertedFiles = [];
+        previewGrid.innerHTML = '';
+        resultsSection.style.display = 'none';
+        progressSection.style.display = 'none';
+        dropZone.style.display = 'block';
+        fileInput.value = '';
+    });
+
+    // ZIP一括ダウンロード
+    downloadAllBtn.addEventListener('click', async () => {
+        if (convertedFiles.length === 0) return;
+        downloadAllBtn.disabled = true;
+        downloadAllBtn.textContent = 'ZIP作成中...';
+
+        const zip = new JSZip();
+        for (const file of convertedFiles) {
+            // data URLからBlobに変換
+            const response = await fetch(file.dataUrl);
+            const blob = await response.blob();
+            zip.file(file.name, blob);
+        }
+
+        const content = await zip.generateAsync({ type: 'blob' });
+        saveAs(content, 'PDF変換_JPEG.zip');
+
+        downloadAllBtn.disabled = false;
+        downloadAllBtn.textContent = '\u{1f4e5} ZIPで一括ダウンロード';
+    });
+
+    // PDF→JPEG変換メイン処理
+    async function processFiles(files) {
+        convertedFiles = [];
+        previewGrid.innerHTML = '';
+        dropZone.style.display = 'none';
+        progressSection.style.display = 'block';
+        resultsSection.style.display = 'none';
+
+        const total = files.length;
+        let completed = 0;
+
+        for (const file of files) {
+            try {
+                progressText.textContent = `変換中... ${completed + 1} / ${total}（${file.name}）`;
+                const jpegData = await convertPdfToJpeg(file);
+                convertedFiles.push(jpegData);
+            } catch (err) {
+                console.error(`変換エラー: ${file.name}`, err);
+                // エラーが起きてもスキップして続行
+            }
+            completed++;
+            progressBar.style.width = `${(completed / total) * 100}%`;
+        }
+
+        progressText.textContent = `変換完了！ ${convertedFiles.length} / ${total} ファイル`;
+
+        // 結果表示
+        showResults();
+    }
+
+    async function convertPdfToJpeg(file) {
+        const arrayBuffer = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        const page = await pdf.getPage(1);
+
+        // 高解像度でレンダリング
+        const scale = 2.0;
+        const viewport = page.getViewport({ scale });
+
+        const canvas = document.createElement('canvas');
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        const ctx = canvas.getContext('2d');
+
+        // 白背景を描画（PDFの透過対策）
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        await page.render({
+            canvasContext: ctx,
+            viewport: viewport
+        }).promise;
+
+        // JPEG変換（5MB以下になるまで品質を下げる）
+        let quality = 0.92;
+        let dataUrl = canvas.toDataURL('image/jpeg', quality);
+
+        // 5MB チェック（data URLのbase64部分のサイズ）
+        while (getDataUrlSizeInBytes(dataUrl) > 5 * 1024 * 1024 && quality > 0.3) {
+            quality -= 0.1;
+            dataUrl = canvas.toDataURL('image/jpeg', quality);
+        }
+
+        const fileName = file.name.replace(/\.pdf$/i, '.jpg');
+        const sizeBytes = getDataUrlSizeInBytes(dataUrl);
+
+        return {
+            name: fileName,
+            dataUrl: dataUrl,
+            size: sizeBytes,
+            quality: quality
+        };
+    }
+
+    function getDataUrlSizeInBytes(dataUrl) {
+        const base64 = dataUrl.split(',')[1];
+        return Math.ceil(base64.length * 3 / 4);
+    }
+
+    function formatSize(bytes) {
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+        return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+    }
+
+    function showResults() {
+        resultsSection.style.display = 'block';
+        resultCount.textContent = `${convertedFiles.length} ファイルの変換が完了しました`;
+
+        for (const file of convertedFiles) {
+            const card = document.createElement('div');
+            card.className = 'preview-card';
+
+            const isOverSize = file.size > 5 * 1024 * 1024;
+            const sizeClass = isOverSize ? 'preview-card-size warning' : 'preview-card-size';
+            const sizeNote = isOverSize ? '（5MB超過！）' : '';
+
+            card.innerHTML = `
+                <img src="${file.dataUrl}" alt="${file.name}">
+                <div class="preview-card-info">
+                    <div class="preview-card-name">${file.name}</div>
+                    <div class="${sizeClass}">${formatSize(file.size)}${sizeNote}</div>
+                    <button class="preview-card-dl" data-name="${file.name}">&#x2B07; ダウンロード</button>
+                </div>
+            `;
+
+            // 個別ダウンロードボタン
+            card.querySelector('.preview-card-dl').addEventListener('click', () => {
+                const link = document.createElement('a');
+                link.href = file.dataUrl;
+                link.download = file.name;
+                link.click();
+            });
+
+            previewGrid.appendChild(card);
+        }
+    }
+</script>
+
+</body>
+</html>
